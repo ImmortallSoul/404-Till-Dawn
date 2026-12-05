@@ -28,7 +28,12 @@ public sealed class GroundMist : MonoBehaviour
             quad.transform.rotation = Quaternion.Euler(90f, 0f, (float)rng.NextDouble() * 360f);
             float radius = 18f + (float)rng.NextDouble() * Mathf.Min(arenaRadius, 90f);
             float a = (float)(rng.NextDouble() * System.Math.PI * 2f);
-            quad.transform.position = new Vector3(Mathf.Cos(a) * radius, 0.35f + (float)rng.NextDouble() * 0.9f,
+            // Шари імли піднято вище: раніше вони висіли на 0.35–1.25 м,
+            // тобто помітно нижче камери гравця (1.62 м), і читалися як
+            // пара над землею, а не як туман. Тепер 0.6–2.6 м — від колін
+            // до рівня вище голови.
+            float layerHeight = 0.6f + (float)rng.NextDouble() * 2.0f;
+            quad.transform.position = new Vector3(Mathf.Cos(a) * radius, layerHeight,
                 Mathf.Sin(a) * radius);
             quad.transform.localScale = new Vector3(16f + (float)rng.NextDouble() * 22f,
                 16f + (float)rng.NextDouble() * 22f, 1f);

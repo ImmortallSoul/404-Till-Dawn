@@ -67,6 +67,10 @@ public class PlayerStats : MonoBehaviour
     public Vector3 DamageDirection;
 
     float _iFrameUntil;
+    // Компоненти гравця не змінюються протягом забігу — кешуємо, щоб не
+    // викликати GetComponent на кожному отриманому ударі.
+    FirstPersonController _fps;
+    PlayerCombat _combat;
 
     public float Hp01 { get { return MaxHp <= 0f ? 0f : Hp / MaxHp; } }
     public int XpToNext { get { return 5 + (Level - 1) * 3; } }
@@ -137,8 +141,9 @@ public class PlayerStats : MonoBehaviour
         if (IsPhased || amount <= 0f)
             return false;
 
-        var fps = GetComponent<FirstPersonController>();
-        if (fps != null && fps.IsRolling)
+        if (_fps == null)
+            _fps = GetComponent<FirstPersonController>();
+        if (_fps != null && _fps.IsRolling)
             return false;
 
         if (Time.time < _iFrameUntil)
@@ -156,17 +161,18 @@ public class PlayerStats : MonoBehaviour
             DamageDirection = (source - transform.position).normalized;
         else
             DamageDirection = Vector3.zero;
-        if (fps != null)
-            fps.Shake(Mathf.Clamp01(0.35f + taken * 0.25f));
+        if (_fps != null)
+            _fps.Shake(Mathf.Clamp01(0.35f + taken * 0.25f));
         AudioManager.Instance?.Play("hurt", 0.7f, Random.Range(0.95f, 1.08f), 0.25f);
         if (OnDamaged != null)
             OnDamaged(this);
 
         if (DiamondBerserk)
         {
-            var combat = GetComponent<PlayerCombat>();
-            if (combat != null)
-                combat.FireRateMultiplier = Mathf.Min(4f, combat.FireRateMultiplier * 1.12f);
+            if (_combat == null)
+                _combat = GetComponent<PlayerCombat>();
+            if (_combat != null)
+                _combat.FireRateMultiplier = Mathf.Min(4f, _combat.FireRateMultiplier * 1.12f);
         }
 
         if (Hp <= 0f)

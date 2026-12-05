@@ -133,24 +133,63 @@ public sealed class EnemyRagdoll : MonoBehaviour
         float unit = Mathf.Max(0.05f, height / 1.8f);
         int added = 0;
 
+        // Найбільша частина стає опорою: до неї кріпляться решта, і саме вона
+        // отримує повний імпульс. Так гарбуз не «дзвенить» навколо дрібного листка.
+        int anchor = -1;
+        float bestVolume = 0f;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Bounds b = renderers[i].bounds;
+            float volume = b.size.x * b.size.y * b.size.z;
+            if (volume > bestVolume)
+            {
+                bestVolume = volume;
+                anchor = i;
+            }
+        }
+        if (anchor > 0)
+        {
+            var swap = renderers[0];
+            renderers[0] = renderers[anchor];
+            renderers[anchor] = swap;
+        }
+
         for (int i = 0; i < renderers.Length && added < 6; i++)
         {
             var renderer = renderers[i];
             if (renderer.bounds.size.sqrMagnitude < 0.000001f)
                 continue;
 
-            var size = new Vector3(
-                Mathf.Max(0.08f, renderer.bounds.size.x),
-                Mathf.Max(0.08f, renderer.bounds.size.y),
-                Mathf.Max(0.08f, renderer.bounds.size.z));
+            Mesh mesh = StaticMeshOf(renderer);
+            GameObject part;
 
-            var part = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            part.name = "Part_" + added;
-            Object.Destroy(part.GetComponent<Collider>());
-            part.transform.SetParent(transform, false);
-            part.transform.position = renderer.bounds.center;
-            part.transform.localScale = size;
-            part.GetComponent<MeshRenderer>().sharedMaterial = renderer.sharedMaterial;
+            if (mesh != null)
+            {
+                part = new GameObject("Part_" + added);
+                part.transform.SetParent(transform, true);
+                part.transform.position = renderer.transform.position;
+                part.transform.rotation = renderer.transform.rotation;
+                part.transform.localScale = renderer.transform.lossyScale;
+
+                // Той самий меш і матеріал, що й у живого ворога: після смерті
+                // гарбуз розлітається шматками, а не шістьма сірими кубами.
+                part.AddComponent<MeshFilter>().sharedMesh = mesh;
+                var meshRenderer = part.AddComponent<MeshRenderer>();
+                meshRenderer.sharedMaterials = renderer.sharedMaterials;
+                meshRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                meshRenderer.receiveShadows = true;
+            }
+            else
+            {
+                // Запасний варіант для рендерера без сітки.
+                part = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                part.name = "Part_" + added;
+                part.transform.SetParent(transform, false);
+                part.transform.position = renderer.bounds.center;
+                part.transform.localScale = renderer.bounds.size;
+                part.GetComponent<MeshRenderer>().sharedMaterial = renderer.sharedMaterial;
+                Object.Destroy(part.GetComponent<Collider>());
+            }
 
             var body = part.AddComponent<Rigidbody>();
             body.mass = 1.2f;
@@ -159,7 +198,15 @@ public sealed class EnemyRagdoll : MonoBehaviour
             body.maxAngularVelocity = 8f;
 
             var box = part.AddComponent<BoxCollider>();
-            box.size = Vector3.one;
+            if (mesh != null)
+            {
+                box.center = mesh.bounds.center;
+                box.size = mesh.bounds.size;
+            }
+            else
+            {
+                box.size = Vector3.one;
+            }
 
             if (added > 0 && _bodies.Count > 0)
             {
@@ -185,6 +232,25 @@ public sealed class EnemyRagdoll : MonoBehaviour
         }
 
         ApplyImpulse(impulse * Mathf.Max(0.1f, unit));
+    }
+
+    static Mesh StaticMeshOf(Renderer renderer)
+    {
+        var filter = renderer.GetComponent<MeshFilter>();
+        if (filter != null && filter.sharedMesh != null)
+            return filter.sharedMesh;
+
+        var skinned = renderer as SkinnedMeshRenderer;
+        if (skinned != null && skinned.sharedMesh != null)
+        {
+            // Кістки не знайшлися, але сітка є: заморожуємо поточну позу в
+            // звичайний меш, щоб візуал не підмінявся кубами.
+            var baked = new Mesh { name = skinned.sharedMesh.name + "_RagdollPart" };
+            skinned.BakeMesh(baked, false);
+            return baked;
+        }
+
+        return null;
     }
 
     static void ConfigureJoint(CharacterJoint joint)

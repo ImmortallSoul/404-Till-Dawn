@@ -272,10 +272,10 @@ static class EnemyModelBuilder
         }
 
         Cyl("Stem", new Vector3(0f, _h * 0.92f, 0f), _r * 0.12f, _h * 0.24f, 6, Quaternion.Euler(0f, 0f, 14f));
-        Box("EyeL", new Vector3(-_r * 0.42f, _h * 0.62f, _r * 0.86f), new Vector3(_r * 0.3f, _r * 0.22f, _r * 0.12f), 3, Quaternion.Euler(0f, 0f, 18f));
-        Box("EyeR", new Vector3(_r * 0.42f, _h * 0.62f, _r * 0.86f), new Vector3(_r * 0.3f, _r * 0.22f, _r * 0.12f), 3, Quaternion.Euler(0f, 0f, -18f));
-        Box("Mouth", new Vector3(0f, _h * 0.36f, _r * 0.92f), new Vector3(_r * 0.9f, _r * 0.2f, _r * 0.12f), 3);
-        AddTeeth(_h * 0.4f, _r * 1f, _r * 0.7f, 3, false);
+        Box("EyeL", new Vector3(-_r * 0.42f, _h * 0.62f, _r * 0.78f), new Vector3(_r * 0.3f, _r * 0.22f, _r * 0.12f), 3, Quaternion.Euler(0f, 0f, 18f));
+        Box("EyeR", new Vector3(_r * 0.42f, _h * 0.62f, _r * 0.78f), new Vector3(_r * 0.3f, _r * 0.22f, _r * 0.12f), 3, Quaternion.Euler(0f, 0f, -18f));
+        Box("Mouth", new Vector3(0f, _h * 0.36f, _r * 0.80f), new Vector3(_r * 0.9f, _r * 0.2f, _r * 0.12f), 3);
+        AddTeeth(_h * 0.4f, _r * 0.8f, _r * 0.7f, 3, false);
         AddLegs(2, _r * 0.55f, _h * 0.18f, _r * 0.12f, 9f);
     }
 

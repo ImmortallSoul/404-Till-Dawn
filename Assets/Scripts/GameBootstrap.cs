@@ -22,7 +22,15 @@ public class GameBootstrap : MonoBehaviour
     {
         // Системна кнопка "назад" не має закривати застосунок.
         Input.backButtonLeavesApp = false;
+        SpectatorMode.Parse();
         AudioManager.Ensure();
+
+        if (SpectatorMode.Enabled)
+        {
+            StartSpectator();
+            return;
+        }
+
         if (GameSession.Instance == null || GameSession.Instance.State == RunState.Menu)
             AudioManager.Instance?.SetState(MusicState.Menu);
         Debug.Log("[Assets] animation clips=" + CharacterAnimationController.LoadedClipCount);
@@ -44,7 +52,40 @@ public class GameBootstrap : MonoBehaviour
         sessionObject.AddComponent<DevMenu>();
 #endif
 
+        // ПК-господар завжди готовий віддати знімки спостерігачу.
+        gameObject.AddComponent<LanHost>();
+
         GameSession.SetCursor(false);
+    }
+
+    /// <summary>
+    /// Окремий старт для другого ПК: та сама арена, але без геймплею.
+    /// Світ будується локально, стан приходить по TCP від господаря.
+    /// </summary>
+    void StartSpectator()
+    {
+        GameSession.SelectedMap = MapType.Forest;
+        StripDefaultSceneCameras();
+        SetupLighting();
+        ArenaBuilder.Build(arenaSize, MapType.Forest);
+
+        var cameraObject = new GameObject("SpectatorCamera");
+        cameraObject.tag = "MainCamera";
+        var camera = cameraObject.AddComponent<Camera>();
+        camera.clearFlags = CameraClearFlags.Skybox;
+        camera.fieldOfView = 62f;
+        camera.nearClipPlane = 0.1f;
+        camera.farClipPlane = 3600f;
+        cameraObject.AddComponent<AudioListener>();
+
+        var spectatorCamera = cameraObject.AddComponent<SpectatorCamera>();
+        spectatorCamera.Initialize();
+
+        var hud = gameObject.AddComponent<SpectatorHud>();
+        var director = gameObject.AddComponent<SpectatorDirector>();
+        director.Initialize(spectatorCamera, hud);
+
+        Debug.Log("[Spectator] режим спостерігача: " + SpectatorMode.Host + ":" + SpectatorMode.Port);
     }
 
     static void StripDefaultSceneCameras()

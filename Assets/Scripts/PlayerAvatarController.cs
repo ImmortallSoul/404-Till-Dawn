@@ -26,6 +26,7 @@ public class PlayerAvatarController : MonoBehaviour
     PlayerStats _stats;
     PlayerCombat _combat;
     CharacterController _controller;
+    FirstPersonController _fps;
     float _hitUntil;
     bool _dead;
     bool _rolling;
@@ -48,66 +49,18 @@ public class PlayerAvatarController : MonoBehaviour
         avatar._combat = combat;
         avatar._controller = player.GetComponent<CharacterController>();
 
-        GameObject prefab = null;
-        int modelIndex = -1;
-        for (int i = 0; i < ModelCandidates.Length && prefab == null; i++)
-        {
-            prefab = Resources.Load<GameObject>(ModelCandidates[i]);
-            if (prefab != null)
-                modelIndex = i;
-        }
-
-        if (prefab != null)
-        {
-            var model = Object.Instantiate(prefab, root.transform);
-            model.name = "AvatarModel";
-            model.transform.localPosition = Vector3.zero;
-            model.transform.localRotation = Quaternion.identity;
-            model.transform.localScale = Vector3.one;
-
-            var animator = model.GetComponent<Animator>();
-            if (animator != null)
-                Object.Destroy(animator);
-            var colliders = model.GetComponentsInChildren<Collider>(true);
-            for (int i = 0; i < colliders.Length; i++)
-                Object.Destroy(colliders[i]);
-
-            Texture2D texture = Resources.Load<Texture2D>("Characters/skeleton_texture");
-            Material material = GameMaterials.Create(Color.Lerp(new Color(0.78f, 0.80f, 0.86f), tint, 0.42f),
-                tint * 0.16f, texture, Vector2.one, null, 0.28f, 0.06f);
-            var renderers = model.GetComponentsInChildren<Renderer>(true);
-            for (int i = 0; i < renderers.Length; i++)
-            {
-                renderers[i].sharedMaterial = material;
-                renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
-                renderers[i].receiveShadows = true;
-            }
-
-            Bounds bounds = BoundsOf(model.transform);
-            if (bounds.size.sqrMagnitude > 0.000001f)
-            {
-                float scale = 1.78f / Mathf.Max(0.05f, bounds.size.y);
-                model.transform.localScale = Vector3.one * scale;
-                model.transform.localPosition = new Vector3(0f, -bounds.min.y * scale, 0f);
-            }
-            else
-            {
-                model.transform.localScale = Vector3.one;
-            }
-
-            SetLayer(root.transform, AvatarLayer);
-            avatar.Model = model;
-            bool fabRig = modelIndex >= 3;
-            avatar._animations = CharacterAnimationController.Attach(model, fabRig ? "fab" : "rogue");
-            Debug.Log("[Avatar] full-body model attached: " + prefab.name + (fabRig ? " (Fab rig)" : " (KayKit rig)"));
-        }
-        else
+        var model = CreateBodyModel(root.transform, tint, out avatar._animations);
+        if (model == null)
         {
             // Якщо жодна готова модель не знайдена — лишаємо процедурне тіло.
             Debug.LogWarning("[Avatar] no ready model found; keeping procedural body.");
             Object.Destroy(root);
             return null;
         }
+
+        SetLayer(root.transform, AvatarLayer);
+        avatar.Model = model;
+        Debug.Log("[Avatar] full-body model attached: " + model.name);
 
         if (mainCamera != null)
             mainCamera.cullingMask &= ~(1 << AvatarLayer);
@@ -119,6 +72,67 @@ public class PlayerAvatarController : MonoBehaviour
         if (stats != null)
             stats.OnDamaged += avatar.OnDamaged;
         return avatar;
+    }
+
+    /// <summary>
+    /// Створює повнотілу модель персонажа (KayKit або Fab) без прив'язки до
+    /// логіки гравця. Використовується головною камерою і клієнтом-спостерігачем.
+    /// </summary>
+    public static GameObject CreateBodyModel(Transform parent, Color tint,
+        out CharacterAnimationController animations)
+    {
+        animations = null;
+        GameObject prefab = null;
+        int modelIndex = -1;
+        for (int i = 0; i < ModelCandidates.Length && prefab == null; i++)
+        {
+            prefab = Resources.Load<GameObject>(ModelCandidates[i]);
+            if (prefab != null)
+                modelIndex = i;
+        }
+
+        if (prefab == null)
+            return null;
+
+        var model = Object.Instantiate(prefab, parent);
+        model.name = "AvatarModel";
+        model.transform.localPosition = Vector3.zero;
+        model.transform.localRotation = Quaternion.identity;
+        model.transform.localScale = Vector3.one;
+
+        var animator = model.GetComponent<Animator>();
+        if (animator != null)
+            Object.Destroy(animator);
+        var colliders = model.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < colliders.Length; i++)
+            Object.Destroy(colliders[i]);
+
+        Texture2D texture = Resources.Load<Texture2D>("Characters/skeleton_texture");
+        Material material = GameMaterials.Create(Color.Lerp(new Color(0.78f, 0.80f, 0.86f), tint, 0.42f),
+            tint * 0.16f, texture, Vector2.one, null, 0.28f, 0.06f);
+        var renderers = model.GetComponentsInChildren<Renderer>(true);
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            renderers[i].sharedMaterial = material;
+            renderers[i].shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+            renderers[i].receiveShadows = true;
+        }
+
+        Bounds bounds = BoundsOf(model.transform);
+        if (bounds.size.sqrMagnitude > 0.000001f)
+        {
+            float scale = 1.78f / Mathf.Max(0.05f, bounds.size.y);
+            model.transform.localScale = Vector3.one * scale;
+            model.transform.localPosition = new Vector3(0f, -bounds.min.y * scale, 0f);
+        }
+        else
+        {
+            model.transform.localScale = Vector3.one;
+        }
+
+        bool fabRig = modelIndex >= 3;
+        animations = CharacterAnimationController.Attach(model, fabRig ? "fab" : "rogue");
+        return model;
     }
 
     void OnDestroy()
@@ -148,7 +162,9 @@ public class PlayerAvatarController : MonoBehaviour
         if (_animations == null)
             return;
 
-        var fps = _controller != null ? _controller.GetComponent<FirstPersonController>() : null;
+        if (_fps == null)
+            _fps = _controller != null ? _controller.GetComponent<FirstPersonController>() : null;
+        var fps = _fps;
         if (fps != null && fps.IsRolling)
         {
             if (!_rolling)

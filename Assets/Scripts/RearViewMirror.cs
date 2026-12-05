@@ -31,7 +31,9 @@ public class RearViewMirror : MonoBehaviour
     /// <summary>Меню розробника (F12): дзеркало без апгрейд-карти.</summary>
     public void DevSetActive(bool active)
     {
-        _devOverride = true;
+        // Вимикаємо і dev-режим, інакше після «вимкнути» дзеркало лишалося
+        // розблокованим і вмикалося клавішею Q без апгрейду.
+        _devOverride = active;
         _visible = active;
     }
 

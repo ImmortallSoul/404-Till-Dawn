@@ -29,6 +29,17 @@ public sealed class AudioManager : MonoBehaviour
 
     AudioSource _musicA;
     AudioSource _musicB;
+    // Довгі амбієнт-треки грають безперервно: один джерело звучить,
+    // друге приймає наступний трек і плавно входить через кросфейд.
+    AudioSource _musicPrimary;
+    AudioSource _musicSecondary;
+    float _primaryGain = 1f;
+    float _secondaryGain;
+    float _fadeDuration = 2f;
+    AudioClip[] _playlist;
+    int _playlistIndex;
+    bool _ambientMode;
+    readonly Dictionary<MusicState, AudioClip[]> _ambient = new Dictionary<MusicState, AudioClip[]>();
     bool _musicOnA = true;
     MusicState _state = MusicState.None;
     float _nextMusicAt;
@@ -98,10 +109,25 @@ public sealed class AudioManager : MonoBehaviour
             _ui[i].volume = UiVolume;
         if (_loop != null)
             _loop.volume = SfxVolume;
+        if (_ambientMode)
+        {
+            ApplyMusicVolumes();
+            return;
+        }
+        float fade = _paused ? 0.35f : 1f;
         if (_musicA != null)
-            _musicA.volume = MusicVolume * (_paused ? 0.35f : 1f);
+            _musicA.volume = MusicVolume * fade;
         if (_musicB != null)
-            _musicB.volume = MusicVolume * (_paused ? 0.35f : 1f);
+            _musicB.volume = MusicVolume * fade;
+    }
+
+    void ApplyMusicVolumes()
+    {
+        float pause = _paused ? 0.35f : 1f;
+        if (_musicPrimary != null)
+            _musicPrimary.volume = MusicVolume * _primaryGain * pause;
+        if (_musicSecondary != null)
+            _musicSecondary.volume = MusicVolume * _secondaryGain * pause;
     }
 
     void LoadClips()
@@ -157,8 +183,34 @@ public sealed class AudioManager : MonoBehaviour
         AddGroup("music_final", music, "final_");
         AddGroup("music_dawn", music, "dawn_0", "dawn_1", "dawn_2");
 
+        LoadAmbient();
+
         Debug.Log("[AudioManager] clips loaded: sfx=" + sfx.Length + " music=" + music.Length +
                   " groups=" + _clips.Count);
+    }
+
+    void LoadAmbient()
+    {
+        var ambient = Resources.LoadAll<AudioClip>("Audio/AmbientMusic");
+        AddAmbient(MusicState.Menu, ambient, "amb_menu_");
+        AddAmbient(MusicState.Run, ambient, "amb_run_");
+        AddAmbient(MusicState.FinalMinute, ambient, "amb_final_");
+        AddAmbient(MusicState.Dawn, ambient, "amb_dawn_");
+    }
+
+    void AddAmbient(MusicState state, AudioClip[] source, string prefix)
+    {
+        var matches = new List<AudioClip>();
+        for (int i = 0; i < source.Length; i++)
+        {
+            var clip = source[i];
+            if (clip != null && clip.name.StartsWith(prefix, System.StringComparison.OrdinalIgnoreCase))
+                matches.Add(clip);
+        }
+        // Імена з числовим префіксом (amb_run_1_, amb_run_2_) задають порядок плейлиста.
+        matches.Sort((a, b) => string.CompareOrdinal(a.name, b.name));
+        _ambient[state] = matches.Count == 0 ? new AudioClip[0] : matches.ToArray();
+        Debug.Log("[AudioManager] ambient " + state + " <- " + matches.Count + " track(s)");
     }
 
     static void AddGroup(string name, AudioClip[] source, params string[] prefixes)
@@ -294,16 +346,117 @@ public sealed class AudioManager : MonoBehaviour
         _state = state;
         _musicStep = 0;
         _nextMusicAt = Time.unscaledTime + 0.35f;
-        if (_musicA != null) _musicA.Stop();
-        if (_musicB != null) _musicB.Stop();
 
-        Debug.Log("[AudioManager] music state = " + state);
+        AudioClip[] playlist;
+        bool hasAmbient = _ambient.TryGetValue(state, out playlist) && playlist.Length > 0;
+        if (hasAmbient && _musicA != null)
+        {
+            _ambientMode = true;
+            _playlist = playlist;
+            _playlistIndex = 0;
+            CrossfadeTo(playlist[0], 2.5f);
+        }
+        else
+        {
+            _ambientMode = false;
+            StopAmbient();
+        }
+
+        Debug.Log("[AudioManager] music state = " + state + (hasAmbient ? " (ambient)" : ""));
+    }
+
+    void CrossfadeTo(AudioClip clip, float duration)
+    {
+        if (clip == null || _musicA == null || _musicB == null)
+            return;
+
+        var to = _musicPrimary == _musicA ? _musicB : _musicA;
+        to.Stop();
+        to.clip = clip;
+        to.time = 0f;
+        to.loop = false;
+        to.volume = 0f;
+        to.Play();
+
+        if (_musicPrimary == null)
+        {
+            // Перший трек стану стає основним; далі гучність веде ApplyMusicVolumes.
+            _musicPrimary = to;
+            _primaryGain = 1f;
+            _musicSecondary = null;
+            _secondaryGain = 0f;
+            return;
+        }
+
+        _musicSecondary = to;
+        _secondaryGain = 0f;
+        _fadeDuration = Mathf.Max(0.5f, duration);
+    }
+
+    void StopAmbient()
+    {
+        if (_musicA != null)
+        {
+            _musicA.Stop();
+            _musicA.clip = null;
+        }
+        if (_musicB != null)
+        {
+            _musicB.Stop();
+            _musicB.clip = null;
+        }
+        _musicPrimary = null;
+        _musicSecondary = null;
+        _primaryGain = 1f;
+        _secondaryGain = 0f;
+        _playlist = null;
+    }
+
+    void UpdateAmbient()
+    {
+        float dt = Time.unscaledDeltaTime;
+
+        if (_musicSecondary != null)
+        {
+            _secondaryGain = Mathf.Min(1f, _secondaryGain + dt / _fadeDuration);
+            _primaryGain = 1f - _secondaryGain;
+            if (_secondaryGain >= 1f)
+            {
+                if (_musicPrimary != null)
+                    _musicPrimary.Stop();
+                _musicPrimary = _musicSecondary;
+                _musicSecondary = null;
+                _primaryGain = 1f;
+                _secondaryGain = 0f;
+            }
+        }
+
+        // Наступний трек стартує за 3 с до кінця поточного — без паузи й клацання.
+        if (_musicSecondary == null && _musicPrimary != null && _musicPrimary.clip != null &&
+            _playlist != null && _playlist.Length > 0)
+        {
+            float tail = Mathf.Min(3f, _musicPrimary.clip.length * 0.25f);
+            if (_musicPrimary.clip.length - _musicPrimary.time <= tail)
+            {
+                _playlistIndex = (_playlistIndex + 1) % _playlist.Length;
+                CrossfadeTo(_playlist[_playlistIndex], 3f);
+            }
+        }
+
+        ApplyMusicVolumes();
     }
 
     void Update()
     {
         if (_state == MusicState.None || _musicA == null)
             return;
+
+        if (_ambientMode)
+        {
+            UpdateAmbient();
+            return;
+        }
+
         if (Time.unscaledTime < _nextMusicAt)
             return;
 

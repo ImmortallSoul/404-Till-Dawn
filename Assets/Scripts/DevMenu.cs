@@ -17,6 +17,12 @@ public sealed class DevMenu : MonoBehaviour
     GUIStyle _button;
     GUIStyle _label;
 
+    // Посилання на гравця кешуються: OnGUI викликається кілька разів за кадр,
+    // а FindAnyObjectByType щоразу обходить усі об'єкти сцени.
+    PlayerCombat _combat;
+    PlayerStats _stats;
+    TimeDisplacement _shift;
+
     void Update()
     {
         var session = GameSession.Instance;
@@ -55,8 +61,14 @@ public sealed class DevMenu : MonoBehaviour
         GUILayout.EndHorizontal();
         GUILayout.Space(8f);
 
-        var combat = FindAnyObjectByType<PlayerCombat>();
-        var stats = FindAnyObjectByType<PlayerStats>();
+        if (_combat == null)
+            _combat = FindAnyObjectByType<PlayerCombat>();
+        if (_stats == null)
+            _stats = FindAnyObjectByType<PlayerStats>();
+        if (_shift == null)
+            _shift = FindAnyObjectByType<TimeDisplacement>();
+        var combat = _combat;
+        var stats = _stats;
         _scroll = GUILayout.BeginScrollView(_scroll);
         if (_tab == 0)
         {
@@ -83,9 +95,9 @@ public sealed class DevMenu : MonoBehaviour
             if (GUILayout.Button("Дзеркало заднього виду: вимкнути", _button))
                 RearViewMirror.Instance?.DevSetActive(false);
             if (GUILayout.Button("Часовий зсув (E): увімкнути", _button))
-                FindAnyObjectByType<TimeDisplacement>()?.DevTrigger();
+                _shift?.DevTrigger();
             if (GUILayout.Button("Часовий зсув: завершити", _button))
-                FindAnyObjectByType<TimeDisplacement>()?.DevForceEnd();
+                _shift?.DevForceEnd();
             if (GUILayout.Button("+1 рівень", _button))
                 stats?.AddXp(stats.Level * 10 + 10);
             if (GUILayout.Button("Відновити HP", _button))

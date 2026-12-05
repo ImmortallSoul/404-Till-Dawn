@@ -1,8 +1,23 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 public class DamageNumber : MonoBehaviour
 {
     static GUIStyle _style;
+    static Camera _camera;
+    // Пул прибирає Instantiate/Destroy на кожному ударі: авто-вогонь створює
+    // десятки цифр за секунду, і саме ці алокації давали піки GC.
+    static readonly Stack<DamageNumber> _pool = new Stack<DamageNumber>();
+
+    static Camera Cam
+    {
+        get
+        {
+            if (_camera == null)
+                _camera = Camera.main;
+            return _camera;
+        }
+    }
 
     string _text;
     Color _color;
@@ -11,9 +26,21 @@ public class DamageNumber : MonoBehaviour
 
     public static void Spawn(Vector3 world, float amount, bool crit)
     {
-        var go = new GameObject("DamageNumber");
-        go.transform.position = world;
-        var number = go.AddComponent<DamageNumber>();
+        DamageNumber number = null;
+        while (_pool.Count > 0 && number == null)
+            number = _pool.Pop();
+
+        if (number == null)
+        {
+            var go = new GameObject("DamageNumber");
+            number = go.AddComponent<DamageNumber>();
+        }
+        else
+        {
+            number.gameObject.SetActive(true);
+        }
+
+        number.transform.position = world;
         number._text = crit ? Mathf.RoundToInt(amount) + "!" : Mathf.RoundToInt(amount).ToString();
         number._color = crit ? new Color(1f, 0.85f, 0.25f) : new Color(0.9f, 0.95f, 1f);
         number._life = crit ? 0.9f : 0.65f;
@@ -26,7 +53,8 @@ public class DamageNumber : MonoBehaviour
         _life -= dt;
         if (_life <= 0f)
         {
-            Destroy(gameObject);
+            gameObject.SetActive(false);
+            _pool.Push(this);
             return;
         }
         transform.position += _velocity * dt;
@@ -35,7 +63,8 @@ public class DamageNumber : MonoBehaviour
 
     void OnGUI()
     {
-        if (Camera.main == null)
+        var cam = Cam;
+        if (cam == null)
             return;
         if (_style == null)
         {
@@ -47,7 +76,7 @@ public class DamageNumber : MonoBehaviour
             };
         }
 
-        Vector3 screen = Camera.main.WorldToScreenPoint(transform.position);
+        Vector3 screen = cam.WorldToScreenPoint(transform.position);
         if (screen.z <= 0f)
             return;
 

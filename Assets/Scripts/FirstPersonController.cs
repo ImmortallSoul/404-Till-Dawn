@@ -209,7 +209,8 @@ public class FirstPersonController : MonoBehaviour
 
         transform.Rotate(0f, mouseX, 0f);
         _pitch = Mathf.Clamp(_pitch + mouseY, pitchMin, pitchMax);
-        _cameraPivot.localRotation = Quaternion.Euler(_pitch, 0f, 0f);
+        // Обертання камери застосовує ApplyCameraKick() у тому ж кадрі —
+        // проміжний запис localRotation тут був зайвою роботою.
     }
 
     void Move()

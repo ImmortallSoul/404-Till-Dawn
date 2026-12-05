@@ -8,6 +8,7 @@ public class PlayerLamp : MonoBehaviour
     public Light Light { get { return _light; } }
 
     Light _light;
+    Camera _camera;
     // Промінь закінчується далі за туман (44 м), щоб не було видно різкої межі зрізу.
     float _baseRange = 48f;
     // Менше пересвітлення в конусі: яскравість помірна, спалах короткий.
@@ -65,9 +66,11 @@ public class PlayerLamp : MonoBehaviour
     void LateUpdate()
     {
         // Світимо саме туди, куди дивиться гравець, а не навколо себе.
-        var cam = Camera.main;
-        if (cam != null)
-            transform.rotation = cam.transform.rotation;
+        // Camera.main — це пошук по тегу, тому кешуємо його один раз.
+        if (_camera == null)
+            _camera = Camera.main;
+        if (_camera != null)
+            transform.rotation = _camera.transform.rotation;
         else
             transform.rotation = Quaternion.Euler(90f, 0f, 0f);
     }

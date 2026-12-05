@@ -40,10 +40,20 @@ public class Enemy : MonoBehaviour
 
     static readonly List<Enemy> _all = new List<Enemy>();
 
-    class EnemyDist
+    struct EnemyDist
     {
         public Enemy Enemy;
         public float Dist;
+    }
+
+    // Спільний буфер пошуку: HUD і сумони кличуть NearestEnemies щокадру,
+    // тож нові List/делегати сортування тут недоречні.
+    static readonly List<EnemyDist> _nearestFound = new List<EnemyDist>(128);
+    static readonly System.Comparison<EnemyDist> _nearestComparison = CompareNearest;
+
+    static int CompareNearest(EnemyDist a, EnemyDist b)
+    {
+        return a.Dist.CompareTo(b.Dist);
     }
 
     EnemyProfile _profile;
@@ -79,6 +89,15 @@ public class Enemy : MonoBehaviour
     bool _grounded = true;
     EnemyRagdoll _ragdoll;
 
+    // Режим спостерігача: жодного AI, лише відтворення отриманого стану.
+    bool _spectator;
+    Vector3 _spectatorTarget;
+    Vector3 _spectatorLast;
+    float _spectatorYaw;
+    float _spectatorHealth = 1f;
+    float _spectatorSpeed;
+    bool _spectatorHasLast;
+
     CharacterController _controller;
     Transform _visual;
     EnemyModelRig _rig;
@@ -98,6 +117,11 @@ public class Enemy : MonoBehaviour
     public EnemyKind Kind { get { return _profile.Kind; } }
     public EnemyTier Tier { get; private set; }
 
+    // Дані для клієнта-спостерігача: він малює ту саму модель, але без AI.
+    public float VisualYaw { get { return _visual != null ? _visual.eulerAngles.y : transform.eulerAngles.y; } }
+    public float VisualScale { get { return _profile != null ? _profile.Scale : 1f; } }
+    public bool SkeletonVisual { get { return _profile != null && _profile.SkeletonVisual; } }
+
     // Хвилин, що лишились до світанку на момент спавну. Чим менше — тим сильніший моб.
     public float SpawnRemainingMinute { get; private set; }
     public float SpawnMaxHp { get { return _maxHp; } }
@@ -115,6 +139,13 @@ public class Enemy : MonoBehaviour
     }
 
     public static int Alive { get { return _all.Count; } }
+
+    /// <summary>Копія списку живих ворогів для мережевого знімка (без алокацій списку).</summary>
+    public static void CopyAll(System.Collections.Generic.List<Enemy> into)
+    {
+        into.Clear();
+        into.AddRange(_all);
+    }
     public static Enemy PrimaryBoss
     {
         get
@@ -260,8 +291,87 @@ public class Enemy : MonoBehaviour
         _visual.localScale = _baseScale;
     }
 
+    /// <summary>
+    /// Переводить ворога в режим відтворення стану з мережі: AI, колізії та
+    /// фізика вимикаються, позиція/поворот/анімація беруться зі знімка.
+    /// </summary>
+    public void BeginSpectatorControl(Vector3 position, float yaw, float health01, float scale)
+    {
+        _spectator = true;
+        _spectatorTarget = position;
+        _spectatorLast = position;
+        _spectatorYaw = yaw;
+        _spectatorHealth = health01;
+        _spectatorHasLast = false;
+        _baseScale = Vector3.one * Mathf.Max(0.05f, scale);
+
+        transform.position = position;
+        if (_controller != null)
+            _controller.enabled = false;
+        if (_visual != null)
+        {
+            _visual.localScale = _baseScale;
+            _visual.rotation = Quaternion.Euler(0f, yaw, 0f);
+        }
+    }
+
+    public void ApplySpectatorState(Vector3 position, float yaw, float health01)
+    {
+        _spectatorTarget = position;
+        _spectatorYaw = yaw;
+        _spectatorHealth = health01;
+    }
+
+    void UpdateSpectator()
+    {
+        float dt = Mathf.Max(0.0001f, Time.deltaTime);
+
+        if (_spectatorHasLast)
+        {
+            float dx = _spectatorTarget.x - _spectatorLast.x;
+            float dz = _spectatorTarget.z - _spectatorLast.z;
+            float measured = Mathf.Sqrt(dx * dx + dz * dz) / dt;
+            _spectatorSpeed = Mathf.Lerp(_spectatorSpeed, measured, 1f - Mathf.Exp(-12f * dt));
+        }
+        _spectatorLast = _spectatorTarget;
+        _spectatorHasLast = true;
+
+        // Позицію згладжуємо на випадок нерівного прибуття знімків.
+        transform.position = Vector3.Lerp(transform.position, _spectatorTarget,
+            1f - Mathf.Exp(-20f * dt));
+
+        if (_visual != null)
+        {
+            _visual.rotation = Quaternion.Slerp(_visual.rotation,
+                Quaternion.Euler(0f, _spectatorYaw, 0f), 1f - Mathf.Exp(-14f * dt));
+            float pulse = 1f + Mathf.Sin(Time.time * 5f + _hover) * 0.025f;
+            _visual.localScale = _baseScale * pulse;
+        }
+
+        if (_animations != null)
+        {
+            if (_spectatorHealth <= 0.001f)
+                _animations.SetState("Death", 0.1f);
+            else if (_spectatorSpeed > 2.4f)
+                _animations.SetState("Run", 0.15f);
+            else if (_spectatorSpeed > 0.25f)
+                _animations.SetState("Walk", 0.15f);
+            else
+                _animations.SetState("Idle", 0.18f);
+        }
+
+        if (_rig != null)
+            _rig.Animate(Time.time + _hover, _spectatorSpeed > 0.25f ? 1f : 0.6f);
+    }
+
     void Update()
     {
+        if (_spectator)
+        {
+            UpdateSpectator();
+            return;
+        }
+
         if (GameSession.Instance == null || !GameSession.Instance.AllowsGameplay)
             return;
 
@@ -802,13 +912,20 @@ public class Enemy : MonoBehaviour
         return best;
     }
 
-    public static List<Enemy> NearestEnemies(Vector3 position, int count, float radius)
+    /// <summary>
+    /// Пошук найближчих ворогів без створення нових колекцій: результат
+    /// записується в наданий список. Використовуйте для HUD і сумонів.
+    /// </summary>
+    public static void NearestEnemiesNonAlloc(Vector3 position, int count, float radius, List<Enemy> result)
     {
-        var result = new List<Enemy>();
+        if (result == null)
+            return;
+        result.Clear();
         if (count <= 0)
-            return result;
+            return;
 
-        var found = new List<EnemyDist>();
+        var found = _nearestFound;
+        found.Clear();
         float radiusSqr = radius * radius;
         for (int i = 0; i < _all.Count; i++)
         {
@@ -820,9 +937,15 @@ public class Enemy : MonoBehaviour
                 found.Add(new EnemyDist { Enemy = e, Dist = d });
         }
 
-        found.Sort(delegate (EnemyDist a, EnemyDist b) { return a.Dist.CompareTo(b.Dist); });
+        found.Sort(_nearestComparison);
         for (int i = 0; i < found.Count && i < count; i++)
             result.Add(found[i].Enemy);
+    }
+
+    public static List<Enemy> NearestEnemies(Vector3 position, int count, float radius)
+    {
+        var result = new List<Enemy>();
+        NearestEnemiesNonAlloc(position, count, radius, result);
         return result;
     }
 

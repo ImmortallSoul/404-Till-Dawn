@@ -186,9 +186,13 @@ public static class NightSky
 
 public class SkyDomeFollow : MonoBehaviour
 {
+    Camera _camera;
+
     void LateUpdate()
     {
-        if (Camera.main != null)
-            transform.position = Camera.main.transform.position;
+        if (_camera == null)
+            _camera = Camera.main;
+        if (_camera != null)
+            transform.position = _camera.transform.position;
     }
 }

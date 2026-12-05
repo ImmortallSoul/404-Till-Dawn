@@ -17,6 +17,21 @@ public class GameHud : MonoBehaviour
     Texture2D _glow;
     Texture2D _vignette;
 
+    Camera _camera;
+    readonly List<Enemy> _threatBuffer = new List<Enemy>(24);
+    PlayerCombat _cachedCombat;
+    TimeDisplacement _cachedShift;
+
+    Camera Cam
+    {
+        get
+        {
+            if (_camera == null)
+                _camera = Camera.main;
+            return _camera;
+        }
+    }
+
     public static void NotifyShot()
     {
         _lastShot = Time.unscaledTime;
@@ -159,7 +174,7 @@ public class GameHud : MonoBehaviour
             return;
         }
 
-        var cam = Camera.main;
+        var cam = Cam;
         if (cam == null)
         {
             GUI.color = Color.white;
@@ -213,7 +228,9 @@ public class GameHud : MonoBehaviour
     {
         if (player == null)
             return;
-        var combat = player.GetComponent<PlayerCombat>();
+        var combat = _cachedCombat;
+        if (combat == null)
+            _cachedCombat = combat = player.GetComponent<PlayerCombat>();
         if (combat == null || combat.Weapons.Count == 0)
             return;
 
@@ -296,7 +313,9 @@ public class GameHud : MonoBehaviour
 
     void DrawTimeDisplacement(PlayerStats player)
     {
-        var shift = player.GetComponent<TimeDisplacement>();
+        var shift = _cachedShift;
+        if (shift == null)
+            _cachedShift = shift = player.GetComponent<TimeDisplacement>();
         if (shift == null || !player.TimeDisplacement)
             return;
 
@@ -324,7 +343,9 @@ public class GameHud : MonoBehaviour
     {
         if (player == null)
             return;
-        var combat = player.GetComponent<PlayerCombat>();
+        var combat = _cachedCombat;
+        if (combat == null)
+            _cachedCombat = combat = player.GetComponent<PlayerCombat>();
         if (combat == null)
             return;
 
@@ -346,11 +367,12 @@ public class GameHud : MonoBehaviour
         if (player == null || !GameSession.Instance.AllowsGameplay)
             return;
 
-        var camera = Camera.main;
+        var camera = Cam;
         if (camera == null)
             return;
 
-        var threats = Enemy.NearestEnemies(player.transform.position, 12, 52f);
+        var threats = _threatBuffer;
+        Enemy.NearestEnemiesNonAlloc(player.transform.position, 12, 52f, threats);
         int drawn = 0;
         for (int i = 0; i < threats.Count && drawn < 6; i++)
         {

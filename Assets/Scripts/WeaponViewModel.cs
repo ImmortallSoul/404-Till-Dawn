@@ -24,10 +24,13 @@ public class WeaponViewModel : MonoBehaviour
 
     static readonly Dictionary<string, Material> _materials = new Dictionary<string, Material>();
     static readonly Dictionary<string, Material> _vfxMaterials = new Dictionary<string, Material>();
+    // Масив клавіш слотів створюється один раз, а не щокадру при виборі зброї.
+    static readonly KeyCode[] SlotKeys = { KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.Alpha4 };
 
     static WeaponViewModel _instance;
 
     PlayerCombat _combat;
+    FirstPersonController _fps;
     Transform _modelRoot;
     Transform _muzzleAnchor;
     Transform _muzzleFlash;
@@ -49,6 +52,7 @@ public class WeaponViewModel : MonoBehaviour
     readonly List<Transform> _fingers = new List<Transform>();
     readonly List<Quaternion> _fingerRestRots = new List<Quaternion>();
     readonly List<Transform> _flameParticles = new List<Transform>();
+    readonly List<MeshRenderer> _flameRenderers = new List<MeshRenderer>();
     readonly List<Vector3> _flameParticleRest = new List<Vector3>();
     readonly List<float> _flamePhase = new List<float>();
     readonly List<float> _flameParticleScale = new List<float>();
@@ -155,8 +159,9 @@ public class WeaponViewModel : MonoBehaviour
         if (_modelRoot == null)
             return;
 
-        var fps = _combat != null ? _combat.GetComponent<FirstPersonController>() : null;
-        float pitch = fps != null ? fps.Pitch : 0f;
+        if (_fps == null && _combat != null)
+            _fps = _combat.GetComponent<FirstPersonController>();
+        float pitch = _fps != null ? _fps.Pitch : 0f;
         _modelRoot.localRotation *= Quaternion.Euler(-pitch * (1f - PitchInfluence), 0f, 0f);
     }
 
@@ -173,10 +178,9 @@ public class WeaponViewModel : MonoBehaviour
         else if (scroll < -0.01f)
             index = (index - 1 + count) % count;
 
-        KeyCode[] keys = { KeyCode.Alpha1, KeyCode.Alpha2, KeyCode.Alpha3, KeyCode.Alpha4 };
-        for (int i = 0; i < keys.Length && i < count; i++)
+        for (int i = 0; i < SlotKeys.Length && i < count; i++)
         {
-            if (Input.GetKeyDown(keys[i]))
+            if (Input.GetKeyDown(SlotKeys[i]))
                 index = i;
         }
 
@@ -423,8 +427,8 @@ public class WeaponViewModel : MonoBehaviour
 
                 if (dt > 0f)
                 {
-                    int count = Mathf.Min(_flameParticles.Count,
-                        Mathf.Min(_flameParticleRest.Count, _flameParticleScale.Count));
+                    int count = Mathf.Min(_flameParticles.Count, _flameRenderers.Count);
+                    count = Mathf.Min(count, Mathf.Min(_flameParticleRest.Count, _flameParticleScale.Count));
                     for (int i = 0; i < count; i++)
                     {
                         var particle = _flameParticles[i];
@@ -448,7 +452,7 @@ public class WeaponViewModel : MonoBehaviour
                         particle.localScale = Vector3.one * size;
                         particle.localRotation = Quaternion.Euler(0f, 0f,
                             _flamePhase[i] * 57f + Time.time * 150f + phase * 90f);
-                        var renderer = particle.GetComponent<MeshRenderer>();
+                        var renderer = _flameRenderers[i];
                         if (renderer != null && renderer.sharedMaterial != null)
                         {
                             Color core = new Color(1f, 0.96f, 0.82f, 0.95f);
@@ -1249,6 +1253,7 @@ public class WeaponViewModel : MonoBehaviour
             renderer.receiveShadows = false;
 
             _flameParticles.Add(quad.transform);
+            _flameRenderers.Add(renderer);
             _flameParticleRest.Add(rest);
             _flamePhase.Add(i * 0.37f);
             _flameParticleScale.Add(scale);

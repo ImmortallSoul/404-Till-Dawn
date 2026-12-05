@@ -21,6 +21,10 @@ public class SummonManager : MonoBehaviour
     }
 
     readonly List<Minion> _minions = new List<Minion>();
+    // Переиспользувані списки для щокадрового пошуку цілей — без GC-сміття.
+    readonly List<Enemy> _nearEnemies = new List<Enemy>(16);
+    readonly List<Enemy> _touchingEnemies = new List<Enemy>(16);
+    readonly List<Enemy> _expiredCooldowns = new List<Enemy>(8);
     PlayerStats _stats;
     float _spinFlash;
 
@@ -242,7 +246,8 @@ public class SummonManager : MonoBehaviour
 
         // Пер-ворожий кулдаун: один дотик = один хіт.
         var cooldowns = m.HitCooldowns;
-        var expired = new List<Enemy>();
+        var expired = _expiredCooldowns;
+        expired.Clear();
         foreach (var pair in cooldowns)
         {
             if (pair.Value <= 0f)
@@ -277,8 +282,10 @@ public class SummonManager : MonoBehaviour
         else if (m.Kind == SummonKind.Scythe) contactRadius = 1.25f;
         else if (m.Kind == SummonKind.Butterfly) contactRadius = 0.65f;
 
-        var enemies = Enemy.NearestEnemies(m.Go.transform.position, 8, contactRadius + 1.1f);
-        var touching = new List<Enemy>();
+        var enemies = _nearEnemies;
+        Enemy.NearestEnemiesNonAlloc(m.Go.transform.position, 8, contactRadius + 1.1f, enemies);
+        var touching = _touchingEnemies;
+        touching.Clear();
         for (int i = 0; i < enemies.Count; i++)
         {
             var enemy = enemies[i];

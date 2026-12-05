@@ -433,25 +433,61 @@ public static class ArenaBuilder
             float s = 0.9f + (float)rng.NextDouble() * 0.95f;
             float yaw = (float)rng.NextDouble() * 360f;
             string[] candidates = { PumpkinResources[rng.Next(PumpkinResources.Length)] };
-            if (!TrySpawnFitted(root, candidates, "Pumpkin", pos, s, yaw,
-                    true, new Vector3(0.7f, 0.7f, 0.7f), pumpkinMat))
-                CreateSphere(root, "Pumpkin", pos + Vector3.up * s * 0.4f,
+            GameObject pumpkinBody;
+            bool fitted = TrySpawnFitted(root, candidates, "Pumpkin", pos, s, yaw,
+                    true, new Vector3(0.7f, 0.7f, 0.7f), pumpkinMat, out pumpkinBody);
+            if (!fitted)
+                pumpkinBody = CreateSphere(root, "Pumpkin", pos + Vector3.up * s * 0.4f,
                     new Vector3(s, s * 0.75f, s), pumpkinMat);
 
             // Світні обличчя роблять мапу впізнавано хеллоуїнською, а не просто осінньою.
+            // Розміри беруться з реальних меж гарбуза: у різних моделей радіус
+            // і висота відрізняються, тому старі константи виносили очі й рот
+            // за межі моделі.
             if (i % 3 != 0)
             {
                 Quaternion rot = Quaternion.Euler(0f, yaw, 0f);
                 Vector3 forward = rot * Vector3.forward;
                 Vector3 right = rot * Vector3.right;
-                Vector3 faceBase = pos + Vector3.up * (s * 0.52f) + forward * (s * 0.57f);
-                NoCollider(CreateSphere(root, "JackEyeL", faceBase - right * (s * 0.24f),
-                    Vector3.one * (s * 0.16f), faceMat));
-                NoCollider(CreateSphere(root, "JackEyeR", faceBase + right * (s * 0.24f),
-                    Vector3.one * (s * 0.16f), faceMat));
-                NoCollider(CreateRotatedBox(root, "JackMouth",
-                    faceBase + Vector3.down * (s * 0.27f),
-                    new Vector3(s * 0.5f, s * 0.12f, s * 0.1f), rot, faceMat));
+                Vector3 center;
+                Vector3 radii;
+                if (fitted)
+                {
+                    Bounds local = LocalBounds(pumpkinBody.transform);
+                    float fit = pumpkinBody.transform.localScale.x;
+                    center = pumpkinBody.transform.position + rot * (local.center * fit);
+                    radii = local.extents * fit;
+                }
+                else
+                {
+                    center = pumpkinBody.transform.position;
+                    radii = new Vector3(s * 0.5f, s * 0.375f, s * 0.5f);
+                }
+
+                // Якщо у моделі немає MeshFilter (або межі не зчиталися), не
+                // масштабуємо обличчя в нуль — беремо пропорції сфери-заглушки.
+                if (radii.x < 0.01f || radii.y < 0.01f || radii.z < 0.01f)
+                {
+                    center = pos + Vector3.up * (s * 0.4f);
+                    radii = new Vector3(s * 0.5f, s * 0.375f, s * 0.5f);
+                }
+
+                float bottom = center.y - radii.y;
+                float height = Mathf.Max(0.01f, radii.y * 2f);
+                float faceDepth = radii.z * 0.82f;
+                float eyeOffset = radii.x * 0.48f;
+                float eyeDiameter = Mathf.Min(radii.x, radii.y) * 0.34f;
+                Vector3 eyeCenter = center + forward * faceDepth +
+                                    Vector3.up * (bottom + height * 0.68f - center.y);
+                Vector3 mouthCenter = center + forward * faceDepth +
+                                      Vector3.up * (bottom + height * 0.30f - center.y);
+
+                NoCollider(CreateSphere(root, "JackEyeL", eyeCenter - right * eyeOffset,
+                    Vector3.one * eyeDiameter, faceMat));
+                NoCollider(CreateSphere(root, "JackEyeR", eyeCenter + right * eyeOffset,
+                    Vector3.one * eyeDiameter, faceMat));
+                NoCollider(CreateRotatedBox(root, "JackMouth", mouthCenter,
+                    new Vector3(radii.x, height * 0.16f, radii.z * 0.2f), rot, faceMat));
             }
 
             if (i % 64 == 0 && lightsPlaced < 8)
@@ -566,6 +602,17 @@ public static class ArenaBuilder
     static bool TrySpawnFitted(Transform parent, string[] resources, string name, Vector3 pos,
         float targetHeight, float yaw, bool solid, Vector3 colliderScale, Material fallbackMaterial)
     {
+        GameObject ignored;
+        return TrySpawnFitted(parent, resources, name, pos, targetHeight, yaw, solid,
+            colliderScale, fallbackMaterial, out ignored);
+    }
+
+    /// <summary>Як і звичайний варіант, але повертає створений об'єкт для точного розміщення деталей.</summary>
+    static bool TrySpawnFitted(Transform parent, string[] resources, string name, Vector3 pos,
+        float targetHeight, float yaw, bool solid, Vector3 colliderScale, Material fallbackMaterial,
+        out GameObject spawned)
+    {
+        spawned = null;
         if (resources == null)
             return false;
 
@@ -591,6 +638,7 @@ public static class ArenaBuilder
             instance = Object.Instantiate(prefab);
 #endif
             instance.name = name;
+            spawned = instance;
             instance.transform.SetParent(parent, true);
             instance.transform.position = pos;
             instance.transform.rotation = Quaternion.Euler(0f, yaw, 0f);

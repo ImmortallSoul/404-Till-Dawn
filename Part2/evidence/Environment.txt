@@ -1,0 +1,26 @@
+Середовище фіксації v1
+======================
+
+Проєкт:        D:\Files\Project\404BNF\New Unity Project
+Сцена:         Assets/Scenes/Arena.unity
+Редактор:      Unity 6000.6.7f1
+Платформа:     Windows
+Render pipe:   Built-in Render Pipeline
+Дата аудиту:   26.11.2026 (за часом файлу Logs/MechanicsAudit.txt)
+
+Аудит:         Logs/MechanicsAudit.txt -> Part2/evidence/MechanicsAudit_v1.txt
+Підсумок:      RESULT=PASS
+Перевірок:     133 OK, 0 FAIL
+
+Збірка (перед видаленням тимчасового проба):
+  dotnet build Assembly-CSharp.csproj        -> 0 errors, 0 warnings
+  dotnet build Assembly-CSharp-Editor.csproj  -> 0 errors, 0 warnings
+
+Відомі обмеження середовища:
+  - Час забігу 20 хвилин; фінальний світанок у аудиті перевірено підміною Elapsed.
+  - Типовий проб був тимчасовим Editor-скриптом і після аудиту видалений.
+  - Незалежна проба людини поза командою у цьому комплекті не зафіксована.
+
+Керування: див. Part2/README.md
+Критерії:  див. Part2/docs/AcceptanceCriteria.md
+Звіт:      див. Part2/docs/TeamReport.md та TeamReport.pdf

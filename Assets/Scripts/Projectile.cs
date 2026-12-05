@@ -5,6 +5,9 @@ public class Projectile : MonoBehaviour
 {
     static readonly Dictionary<ProjectileStyle, Material> _materials = new Dictionary<ProjectileStyle, Material>();
     static readonly Dictionary<string, Material> _fxMaterials = new Dictionary<string, Material>();
+    static readonly string[] FireBurstSprites = { "flame_01", "flame_03", "flame_05", "fire_01", "spark_01", "smoke_01" };
+    // Camera.main шукає об'єкт за тегом — для частих вибухів кешуємо результат.
+    static Camera _camera;
 
     float _damage;
     float _speed;
@@ -500,9 +503,11 @@ public class Projectile : MonoBehaviour
     /// </summary>
     public static void SpawnFireBurst(Vector3 position, int count)
     {
-        string[] sprites = { "flame_01", "flame_03", "flame_05", "fire_01", "spark_01", "smoke_01" };
-        Quaternion facing = Camera.main != null
-            ? Quaternion.LookRotation(-Camera.main.transform.forward, Vector3.up)
+        string[] sprites = FireBurstSprites;
+        if (_camera == null)
+            _camera = Camera.main;
+        Quaternion facing = _camera != null
+            ? Quaternion.LookRotation(-_camera.transform.forward, Vector3.up)
             : Quaternion.identity;
 
         for (int i = 0; i < count; i++)

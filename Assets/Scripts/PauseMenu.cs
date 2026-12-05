@@ -16,6 +16,7 @@ public class PauseMenu : MonoBehaviour
     GUIStyle _buttonText;
 
     bool _confirmExit;
+    FirstPersonController _fps;
 
     void Awake()
     {
@@ -162,7 +163,9 @@ public class PauseMenu : MonoBehaviour
 
         y += 6f;
         Section(x, ref y, w, "КЕРУВАННЯ");
-        var fps = FindAnyObjectByType<FirstPersonController>();
+        if (_fps == null)
+            _fps = FindAnyObjectByType<FirstPersonController>();
+        var fps = _fps;
         y = Slider(x, ref y, w, "Чутливість миші", fps != null ? fps.MouseSensitivity : 2.2f, v =>
         {
             if (fps != null)
